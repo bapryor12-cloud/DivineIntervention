@@ -40,13 +40,21 @@ jobs:
             -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
 
       - name: Build
-        run: cmake --build build --config Release
+        shell: pwsh
+        run: |
+          cmake --build build --config Release 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            # Surface compile errors as annotations (readable through the GitHub API).
+            Select-String -Path build.log -Pattern ': (fatal )?error ' | Select-Object -First 20 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
+            exit 1
+          }
 
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package/SKSE/Plugins | Out-Null
           Copy-Item data/DivineIntervention.esp package/
+          Copy-Item -Recurse data/Scripts, data/Source, data/MCM package/
           Copy-Item build/Release/DivineIntervention.dll package/SKSE/Plugins/
           if (Test-Path build/Release/DivineIntervention.pdb) { Copy-Item build/Release/DivineIntervention.pdb package/SKSE/Plugins/ }
 

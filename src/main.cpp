@@ -2,10 +2,20 @@
 //
 // DivineIntervention.esp adds a "Divine Intervention" spell (Alteration,
 // Apprentice), its spell tome and a scroll. The spell looks and sounds like
-// Oakflesh in the hand. Casting either one teleports the
-// player to the city of the hold they're in, at the spot fast travel would use.
-// This plugin does the teleport and stocks the tome and scrolls at the court
-// wizards' and College of Winterhold spell vendors.
+// Oakflesh in the hand.
+//
+// Where it takes you, in order:
+//  1. If a faith add-on (Wintersun / Trua integration) has set the
+//     DI_WorshippedDivine global, the nearest shrine of that Divine.
+//  2. With the MCM set to "Nearest shrine", the nearest shrine of any Divine.
+//  3. Otherwise a shrine in the capital of the hold you're in, preferring the
+//     Divine you worship (best guess from your active effects), else any.
+//  4. If that city has no shrine, its gates (where fast travel would put you).
+//
+// This plugin also stocks the tome and scrolls at the court wizards' and
+// College of Winterhold spell vendors.
+
+#include "Shrines.h"
 
 namespace
 {
@@ -13,6 +23,8 @@ namespace
 	constexpr RE::FormID       kSpellID = 0x801;
 	constexpr RE::FormID       kScrollID = 0x802;
 	constexpr RE::FormID       kTomeID = 0x803;
+	constexpr RE::FormID       kModeGlobal = 0x804;      // 0 = shrine in the hold's capital, 1 = nearest shrine
+	constexpr RE::FormID       kWorshipGlobal = 0x805;   // set by a faith add-on: 0 = none, 1-9 = Akatosh..Zenithar
 
 	// Skyrim.esm models to borrow.
 	constexpr RE::FormID kScrollModel = 0xA449D;  // ParalyzeScroll
@@ -25,21 +37,22 @@ namespace
 		RE::FormID       hold;
 		std::string_view markerFile;
 		RE::FormID       marker;
+		RE::FormID       cityLocation;  // in markerFile
 		std::string_view city;
 	};
 
 	// Hold location -> the city's map marker (where fast travel puts you).
 	constexpr Destination kDestinations[] = {
-		{ "Skyrim.esm", 0x16772, "Skyrim.esm", 0x162CE, "Whiterun" },
-		{ "Skyrim.esm", 0x16770, "Skyrim.esm", 0x4D0F4, "Solitude" },
-		{ "Skyrim.esm", 0x1676F, "Skyrim.esm", 0x17760, "Falkreath" },
-		{ "Skyrim.esm", 0x1676E, "Skyrim.esm", 0x177B0, "Morthal" },
-		{ "Skyrim.esm", 0x1676D, "Skyrim.esm", 0x1773A, "Dawnstar" },
-		{ "Skyrim.esm", 0x1676C, "Skyrim.esm", 0x1C390, "Riften" },
-		{ "Skyrim.esm", 0x1676B, "Skyrim.esm", 0x177EF, "Winterhold" },
-		{ "Skyrim.esm", 0x1676A, "Skyrim.esm", 0x38436, "Windhelm" },
-		{ "Skyrim.esm", 0x16769, "Skyrim.esm", 0x1C38A, "Markarth" },
-		{ "Dragonborn.esm", 0x16E2A, "Dragonborn.esm", 0x143DC, "Raven Rock" },
+		{ "Skyrim.esm", 0x16772, "Skyrim.esm", 0x162CE, 0x18A56, "Whiterun" },
+		{ "Skyrim.esm", 0x16770, "Skyrim.esm", 0x4D0F4, 0x18A5A, "Solitude" },
+		{ "Skyrim.esm", 0x1676F, "Skyrim.esm", 0x17760, 0x18A49, "Falkreath" },
+		{ "Skyrim.esm", 0x1676E, "Skyrim.esm", 0x177B0, 0x18A53, "Morthal" },
+		{ "Skyrim.esm", 0x1676D, "Skyrim.esm", 0x1773A, 0x18A50, "Dawnstar" },
+		{ "Skyrim.esm", 0x1676C, "Skyrim.esm", 0x1C390, 0x18A58, "Riften" },
+		{ "Skyrim.esm", 0x1676B, "Skyrim.esm", 0x177EF, 0x18A51, "Winterhold" },
+		{ "Skyrim.esm", 0x1676A, "Skyrim.esm", 0x38436, 0x18A57, "Windhelm" },
+		{ "Skyrim.esm", 0x16769, "Skyrim.esm", 0x1C38A, 0x18A59, "Markarth" },
+		{ "Dragonborn.esm", 0x16E2A, "Dragonborn.esm", 0x143DC, 0x143B9, "Raven Rock" },
 	};
 
 	struct Vendor
@@ -64,6 +77,8 @@ namespace
 
 	RE::SpellItem*  g_spell = nullptr;
 	RE::ScrollItem* g_scroll = nullptr;
+	RE::TESGlobal*  g_mode = nullptr;
+	RE::TESGlobal*  g_worship = nullptr;
 
 	void SetupLog()
 	{
@@ -98,10 +113,47 @@ namespace
 		return nullptr;
 	}
 
+	// The Divine a faith add-on says the player worships (the DI_WorshippedDivine global).
+	std::optional<Shrines::Divine> AddonDivine()
+	{
+		const int value = g_worship ? static_cast<int>(g_worship->value) : 0;
+		if (value < 1 || value > static_cast<int>(Shrines::Divine::kTotal)) {
+			return std::nullopt;
+		}
+		return static_cast<Shrines::Divine>(value - 1);
+	}
+
 	void Intervene(bool a_fromScroll)
 	{
 		auto player = RE::PlayerCharacter::GetSingleton();
+
+		// 1. A faith add-on knows whom you worship: the nearest shrine of that Divine.
+		if (const auto worshipped = AddonDivine()) {
+			if (Shrines::TeleportToNearestShrine(worshipped)) {
+				Notify(std::format("{} answers your prayer.", Shrines::Name(*worshipped)));
+				return;
+			}
+		}
+
+		// 2. MCM: the nearest shrine of any Divine.
+		if (g_mode && g_mode->value == 1.0f) {
+			if (const auto divine = Shrines::TeleportToNearestShrine(std::nullopt)) {
+				Notify(std::format("The Divines carry you to the nearest shrine, of {}.", Shrines::Name(*divine)));
+				return;
+			}
+		}
+
+		// 3. A shrine in the hold's capital, preferring the Divine you worship.
 		const auto* dest = FindDestination(player->GetCurrentLocation());
+		if (dest) {
+			const auto city = RE::TESDataHandler::GetSingleton()->LookupFormID(dest->cityLocation, dest->markerFile);
+			if (const auto divine = Shrines::TeleportToShrine(city, Shrines::WorshippedDivine())) {
+				Notify(std::format("The Divines carry you to the shrine of {} in {}.", Shrines::Name(*divine), dest->city));
+				return;
+			}
+		}
+
+		// 4. No shrine there: the city gates.
 		auto marker = dest ? RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESObjectREFR>(dest->marker, dest->markerFile) : nullptr;
 		if (!marker) {
 			Notify("The Divines cannot reach you here.");
@@ -189,6 +241,9 @@ namespace
 		CopyModel(g_scroll, kScrollModel);
 		CopyModel(tome, kTomeModel);
 		CopyVisuals(g_spell);
+		g_mode = dataHandler->LookupForm<RE::TESGlobal>(kModeGlobal, kPluginFile);
+		g_worship = dataHandler->LookupForm<RE::TESGlobal>(kWorshipGlobal, kPluginFile);
+		Shrines::StartScan();
 
 		for (const auto& vendor : kVendors) {
 			auto chest = dataHandler->LookupForm<RE::TESObjectCONT>(vendor.chest, vendor.file);

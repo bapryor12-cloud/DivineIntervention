@@ -10,24 +10,22 @@ An SKSE plugin for Skyrim SE/AE, inspired by Morrowind. It adds a **Divine Inter
 
 ## Where it takes you
 
-You arrive where fast travel to that city would put you, so for walled cities that's outside the gates.
+Choose the mode in the MCM under **Divine Intervention**:
 
-| Hold | City |
-|---|---|
-| Whiterun Hold | Whiterun |
-| Haafingar | Solitude |
-| Eastmarch | Windhelm |
-| The Rift | Riften |
-| The Reach | Markarth |
-| Falkreath Hold | Falkreath |
-| The Pale | Dawnstar |
-| Hjaalmarch | Morthal |
-| Winterhold | Winterhold |
-| Solstheim (Dragonborn DLC) | Raven Rock |
+- **A shrine in the hold capital** (the default): you're carried to a Shrine of a Divine in the capital of the hold you're in.
+  - If you worship a Divine through Wintersun or Trua and that city has their shrine, you go there. Otherwise it's a random Divine's shrine in that city.
+  - If the city has no shrine at all, you arrive at its gates, where fast travel would put you.
+- **The nearest shrine:** you're carried to the closest Shrine of any Divine in the world you're in (Skyrim or Solstheim).
 
-It works indoors too, for example inside a dungeon. The game knows which hold a dungeon is in.
+**Faith add-ons:** if an add-on tells the mod which Divine you worship, the spell always takes you to the nearest shrine of that Divine, whatever the MCM says. An add-on does this by setting the `DI_WorshippedDivine` global (`DivineIntervention.esp|805`): 0 = none, 1 = Akatosh, 2 = Arkay, 3 = Dibella, 4 = Julianos, 5 = Kynareth, 6 = Mara, 7 = Stendarr, 8 = Talos, 9 = Zenithar.
 
-In places outside any hold, such as Blackreach, Sovngarde, the Soul Cairn or Apocrypha, nothing happens. You get a message, and a scroll isn't used up.
+Without an add-on, the mod guesses your Divine from your active effects and spells: a name containing a Divine's name and a word such as "worship", "devotee" or "follower". The log lists every effect it sees that names a Divine, so the guess can be tuned.
+
+**How it finds the shrines:** at startup, the mod reads your plugin files in the background and notes every placed Shrine of a Divine, including ones added or moved by mods. Shrines in areas that aren't loaded aren't in memory yet. In that case you're first taken to a door or other permanent object in that building or city, then placed in front of the shrine once it has loaded.
+
+It works indoors too. The game knows which hold a dungeon is in, so casting it inside one works the same as outdoors.
+
+In places outside any hold, such as Blackreach, Sovngarde, the Soul Cairn or Apocrypha, nothing happens in the hold-capital mode. You get a message, and a scroll isn't used up.
 
 ## Where to buy it
 
@@ -46,7 +44,7 @@ Vendors you've already visited restock on their normal schedule, so the items ca
 
 ## Install
 
-Install the build zip with your mod manager and enable `DivineIntervention.esp`. It's a light (ESL) plugin, so it doesn't use a load-order slot.
+Install the build zip with your mod manager and enable `DivineIntervention.esp`. The MCM needs SkyUI and MCM Helper. It's a light (ESL) plugin, so it doesn't use a load-order slot.
 
 ## Log
 

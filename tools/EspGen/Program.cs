@@ -70,8 +70,43 @@ tome.Weight = 1;
 tome.Keywords = new() { Vanilla(0x937A5).ToLink<IKeywordGetter>() };  // VendorItemSpellTome
 tome.Description = "";
 
+// Settings (FormIDs 0x804/0x805; the DLL looks them up).
+var mode = new GlobalShort(mod.GetNextFormKey(), SkyrimRelease.SkyrimSE) { EditorID = "DI_TeleportMode", Data = 0 };  // 0 = hold capital, 1 = nearest shrine
+mod.Globals.Add(mode);
+var worship = new GlobalShort(mod.GetNextFormKey(), SkyrimRelease.SkyrimSE) { EditorID = "DI_WorshippedDivine", Data = 0 };  // for faith add-ons
+mod.Globals.Add(worship);
+
+// The quest MCM Helper needs: an empty DI_MCM script (extends MCM_ConfigBase)
+// and a player alias with SkyUI's SKI_PlayerLoadGameAlias.
+var quest = mod.Quests.AddNew("DI_MCMQuest");
+quest.Name = "Divine Intervention MCM";
+quest.Flags = Quest.Flag.StartGameEnabled;
+quest.Aliases.Add(new QuestAlias
+{
+    ID = 0,
+    Type = QuestAlias.TypeEnum.Reference,
+    Name = "PlayerAlias",
+    ForcedReference = new FormLinkNullable<IPlacedGetter>(new FormKey(skyrim, 0x14)),
+});
+quest.VirtualMachineAdapter = new QuestAdapter
+{
+    Version = 5,
+    ObjectFormat = 2,
+    Scripts = { new ScriptEntry { Name = "DI_MCM" } },
+    Aliases =
+    {
+        new QuestFragmentAlias
+        {
+            Version = 5,
+            ObjectFormat = 2,
+            Property = new ScriptObjectProperty { Object = quest.ToLink<ISkyrimMajorRecordGetter>(), Alias = 0 },
+            Scripts = { new ScriptEntry { Name = "SKI_PlayerLoadGameAlias" } },
+        },
+    },
+};
+
 mod.WriteToBinary(args[0], new Mutagen.Bethesda.Plugins.Binary.Parameters.BinaryWriteParameters
 {
     MastersListContent = Mutagen.Bethesda.Plugins.Binary.Parameters.MastersListContentOption.Iterate,
 });
-Console.WriteLine($"Wrote {args[0]}: effect {effect.FormKey}, spell {spell.FormKey}, scroll {scroll.FormKey}, tome {tome.FormKey}");
+Console.WriteLine($"Wrote {args[0]}: effect {effect.FormKey}, spell {spell.FormKey}, scroll {scroll.FormKey}, tome {tome.FormKey}, mode {mode.FormKey}, worship {worship.FormKey}, quest {quest.FormKey}");

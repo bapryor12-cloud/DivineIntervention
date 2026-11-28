@@ -1,0 +1,25 @@
+{
+  "modName": "DivineIntervention",
+  "displayName": "Divine Intervention",
+  "content": [
+    {
+      "text": "Destination",
+      "type": "header"
+    },
+    {
+      "text": "Divine Intervention takes you to",
+      "type": "enum",
+      "help": "Hold capital: a shrine of a Divine in the capital of the hold you're in (your own Divine's shrine if there is one, otherwise a random one; the city gates if the city has none). Nearest shrine: the closest shrine of any Divine.",
+      "valueOptions": {
+        "options": ["A shrine in the hold capital", "The nearest shrine"],
+        "sourceType": "GlobalValue",
+        "sourceForm": "DivineIntervention.esp|804",
+        "defaultValue": 0
+      }
+    },
+    {
+      "text": "With a faith add-on that knows the Divine you worship, you always go to that Divine's nearest shrine.",
+      "type": "text"
+    }
+  ]
+}
