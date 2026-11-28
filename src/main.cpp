@@ -1,7 +1,8 @@
 // Divine Intervention
 //
 // DivineIntervention.esp adds a "Divine Intervention" spell (Alteration,
-// Apprentice), its spell tome and a scroll. Casting either one teleports the
+// Apprentice), its spell tome and a scroll. The spell looks and sounds like
+// Oakflesh in the hand. Casting either one teleports the
 // player to the city of the hold they're in, at the spot fast travel would use.
 // This plugin does the teleport and stocks the tome and scrolls at the court
 // wizards' and College of Winterhold spell vendors.
@@ -16,6 +17,7 @@ namespace
 	// Skyrim.esm models to borrow.
 	constexpr RE::FormID kScrollModel = 0xA449D;  // ParalyzeScroll
 	constexpr RE::FormID kTomeModel = 0xA26E5;    // SpellTomeTelekinesis
+	constexpr RE::FormID kOakflesh = 0x5AD5C;     // spell whose look the effect borrows
 
 	struct Destination
 	{
@@ -147,6 +149,33 @@ namespace
 		}
 	}
 
+	// Gives the spell Oakflesh's hand glow, casting sounds, light and hit effect.
+	void CopyVisuals(RE::SpellItem* a_spell)
+	{
+		auto oakflesh = RE::TESDataHandler::GetSingleton()->LookupForm<RE::SpellItem>(kOakflesh, "Skyrim.esm");
+		auto from = oakflesh && !oakflesh->effects.empty() && oakflesh->effects[0] ? oakflesh->effects[0]->baseEffect : nullptr;
+		auto to = !a_spell->effects.empty() && a_spell->effects[0] ? a_spell->effects[0]->baseEffect : nullptr;
+		if (!from || !to) {
+			spdlog::warn("Couldn't copy Oakflesh's visuals");
+			return;
+		}
+		auto&       dst = to->data;
+		const auto& src = from->data;
+		dst.light = src.light;
+		dst.effectShader = src.effectShader;
+		dst.enchantShader = src.enchantShader;
+		dst.castingArt = src.castingArt;
+		dst.hitEffectArt = src.hitEffectArt;
+		dst.impactDataSet = src.impactDataSet;
+		dst.dualCastData = src.dualCastData;
+		dst.dualCastScale = src.dualCastScale;
+		dst.enchantEffectArt = src.enchantEffectArt;
+		dst.imageSpaceMod = src.imageSpaceMod;
+		dst.castingSoundLevel = src.castingSoundLevel;
+		to->effectSounds = from->effectSounds;
+		spdlog::info("Copied visuals from {} [{:08X}]", from->GetName(), from->GetFormID());
+	}
+
 	void OnDataLoaded()
 	{
 		auto dataHandler = RE::TESDataHandler::GetSingleton();
@@ -159,6 +188,7 @@ namespace
 		}
 		CopyModel(g_scroll, kScrollModel);
 		CopyModel(tome, kTomeModel);
+		CopyVisuals(g_spell);
 
 		for (const auto& vendor : kVendors) {
 			auto chest = dataHandler->LookupForm<RE::TESObjectCONT>(vendor.chest, vendor.file);

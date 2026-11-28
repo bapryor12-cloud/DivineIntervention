@@ -5,6 +5,7 @@ An SKSE plugin for Skyrim SE/AE, inspired by Morrowind. It adds a **Divine Inter
 ## What it adds
 
 - **Spell Tome: Divine Intervention:** teaches the spell. It's an Alteration spell at Apprentice level, costs 90 Magicka, and the Apprentice Alteration perk halves the cost. 250 gold.
+- **Looks like Oakflesh:** casting it shows Oakflesh's hand glow, sounds and hit effect.
 - **Scroll of Divine Intervention:** a single use of the same effect. 80 gold.
 
 ## Where it takes you
